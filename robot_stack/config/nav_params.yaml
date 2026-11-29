@@ -3,7 +3,7 @@ carter_nav:
   ros__parameters:
     robots: [carter_route, carter_stop]   # one controller per robot namespace
     control_rate_hz: 20.0
-    max_linear_vel: 0.6        # m/s   cruise speed
+    max_linear_vel: 1.0        # m/s   cruise speed (PERF-142: was 0.6)
     max_angular_vel: 1.0       # rad/s
     accel_limit: 0.5           # m/s^2
     decel_limit: 0.5           # m/s^2 braking the controller commands
