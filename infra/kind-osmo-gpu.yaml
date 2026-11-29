@@ -1,0 +1,63 @@
+# KIND cluster for OSMO 6.3 quick-start with one GPU node (created by nvkind).
+# Source: OSMO release/6.3 deploy_local "Option A: GPU Workstations", plus a pinned node image.
+#
+#   nvkind cluster create --config-template=infra/kind-osmo-gpu.yaml
+#
+# Why the pin: kind v0.33 defaults to Kubernetes 1.37; OSMO 6.3 / KAI v0.12 were validated on ~1.33.
+# Non-compute nodes carry nvidia.com/gpu.deploy.operands=false so the GPU Operator only touches osmo-worker5.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: osmo
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.33.7
+  - role: worker                      # KAI scheduler
+    image: kindest/node:v1.33.7
+    kubeadmConfigPatches:
+    - |
+      kind: JoinConfiguration
+      nodeRegistration:
+        kubeletExtraArgs:
+          node-labels: "node_group=kai-scheduler,nvidia.com/gpu.deploy.operands=false"
+  - role: worker                      # PostgreSQL, Redis, LocalStack S3
+    image: kindest/node:v1.33.7
+    kubeadmConfigPatches:
+    - |
+      kind: JoinConfiguration
+      nodeRegistration:
+        kubeletExtraArgs:
+          node-labels: "node_group=data,nvidia.com/gpu.deploy.operands=false"
+    extraMounts:
+      - hostPath: /tmp/localstack-s3
+        containerPath: /var/lib/localstack
+  - role: worker                      # OSMO services + gateway (host port 80)
+    image: kindest/node:v1.33.7
+    kubeadmConfigPatches:
+    - |
+      kind: JoinConfiguration
+      nodeRegistration:
+        kubeletExtraArgs:
+          node-labels: "node_group=service,nvidia.com/gpu.deploy.operands=false"
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 80
+        protocol: TCP
+  - role: worker                      # OSMO services
+    image: kindest/node:v1.33.7
+    kubeadmConfigPatches:
+    - |
+      kind: JoinConfiguration
+      nodeRegistration:
+        kubeletExtraArgs:
+          node-labels: "node_group=service,nvidia.com/gpu.deploy.operands=false"
+  - role: worker                      # compute: where workflow pods (and the GPU) live
+    image: kindest/node:v1.33.7
+    extraMounts:
+      - hostPath: /dev/null
+        containerPath: /var/run/nvidia-container-devices/all
+    kubeadmConfigPatches:
+    - |
+      kind: JoinConfiguration
+      nodeRegistration:
+        kubeletExtraArgs:
+          node-labels: "node_group=compute"

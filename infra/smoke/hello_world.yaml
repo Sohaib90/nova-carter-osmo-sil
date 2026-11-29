@@ -1,0 +1,10 @@
+# Phase-1 smoke test: the smallest possible OSMO workflow (CPU only).
+workflow:
+  name: hello-osmo
+  tasks:
+  - name: hello
+    image: ubuntu:24.04
+    command: [bash, -c]
+    args: ["echo 'Hello from OSMO'; mkdir -p {{output}}; echo ok > {{output}}/hello.txt"]
+    outputs:
+    - url: s3://osmo/sil/{{workflow_id}}/

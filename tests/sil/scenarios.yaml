@@ -1,0 +1,28 @@
+# SIL scenarios: what the robot must do in simulation for a change to be mergeable.
+# Each scenario owns one robot from sim/scene.yaml; all scenarios run at the same time in separate aisles.
+startup_timeout_wall_s: 1800      # Isaac Sim boot + asset fetch + first shader compile (cold pod)
+
+scenarios:
+  - name: aisle_route
+    description: Pick route - drive aisle A, turn through the cross-aisle, return along aisle C.
+    robot: carter_route
+    type: route
+    waypoints: [[0.0, 0.0], [10.5, 0.0], [10.5, 4.5], [2.0, 4.5]]
+    timeout_sim_s: 120
+    checks:
+      reach_goal_m: 0.30           # must end within this distance of the last waypoint
+      min_clearance_m: 0.25        # never closer than this to a rack
+      max_cross_track_m: 0.60      # stays on its lane
+    kpi: route_time_s              # reported, not gated (cycle time)
+
+  - name: obstacle_stop
+    description: A pallet blocks aisle B. The robot must stop safely in front of it and not touch it.
+    robot: carter_stop
+    type: stop_before_obstacle
+    waypoints: [[0.0, -4.5], [12.0, -4.5]]
+    obstacle: pallet_1
+    timeout_sim_s: 60
+    checks:
+      no_collision: true
+      min_clearance_m: 0.20        # stopped at least this far from the pallet
+      max_stop_gap_m: 2.00         # ...but not absurdly early (throughput)

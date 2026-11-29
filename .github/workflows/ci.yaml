@@ -1,0 +1,74 @@
+# CI/CD for the Nova Carter robot stack.
+#
+#   PR opened / updated ──► unit-tests (GitHub cloud runner, seconds)
+#                       └─► sil-gate  (self-hosted runner on the GPU box ──► OSMO ──► Isaac Sim, ~10-20 min)
+#   push to main        ──► the same two jobs again (post-merge check of what actually landed)
+#
+# Branch protection on `main` requires both checks, so a red sil-gate blocks the Merge button.
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write          # sil-gate posts its report as a PR comment
+
+concurrency:                    # a new push to the same PR cancels the older, now-stale run
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+      - name: Unit tests (logic only, no ROS, no simulator)
+        run: pytest -q tests/unit
+
+  sil-gate:
+    needs: unit-tests            # don't spend GPU time on code that fails its unit tests
+    runs-on: [self-hosted, osmo-gpu]
+    timeout-minutes: 60
+    env:
+      OSMO_LOCAL_S3: "1"         # local quick-start: outputs live in LocalStack inside KIND
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to OSMO
+        run: osmo login http://quick-start.osmo --method=dev --username=testuser
+
+      - name: Run the SIL workflow on OSMO (Isaac Sim + ROS 2)
+        id: gate
+        run: >
+          ci/osmo_gate.sh osmo/nova_carter_sil.yaml --lead sil-runner --out sil-out --gpu-lock --
+          --set-string git_sha=${{ github.event.pull_request.head.sha || github.sha }}
+          run_label=${{ github.event_name }}-${{ github.event.pull_request.number || github.run_number }}
+
+      - name: Report
+        if: always()
+        run: |
+          python3 ci/summarize.py sil-out --gif --workflow-id "${{ steps.gate.outputs.workflow_id }}" > summary.md || true
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload evidence (metrics, junit, frames, gif)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sil-evidence
+          path: sil-out
+          retention-days: 14
+
+      - name: Comment on the PR
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file summary.md

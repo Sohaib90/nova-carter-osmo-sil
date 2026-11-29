@@ -1,0 +1,31 @@
+# Probe (CPU only): how does an OSMO group behave when the lead task fails?
+#  - does a FAILED lead still upload {{output}}?   - what happens to a long-running peer when the lead exits?
+#  - what is {{host:x}} (DNS name or IP)?         - does localpath ../ resolve from this directory?
+workflow:
+  name: probe-group
+  timeout:
+    exec_timeout: 15m
+  resources:
+    default: {cpu: 1, memory: 1Gi, storage: 1Gi}
+  groups:
+  - name: g
+    tasks:
+    - name: lead
+      lead: true
+      image: ubuntu:24.04
+      command: [bash, -c]
+      args: ["mkdir -p {{output}}; echo '{\"verdict\": \"fail\"}' > {{output}}/metrics.json; head -3 /probe/scenarios.yaml; sleep 20; echo 'lead exiting 1'; exit 1"]
+      files:
+      - {localpath: ../tests/sil/scenarios.yaml, path: /probe/scenarios.yaml}
+      outputs:
+      - url: s3://osmo/sil/{{workflow_id}}/lead/
+    - name: side
+      image: ubuntu:24.04
+      command: [bash, -c]
+      args: ["trap 'echo side got SIGTERM; mkdir -p {{output}}; echo term > {{output}}/sigterm.txt; exit 0' TERM; mkdir -p {{output}}; sleep 40; echo early > {{output}}/early.txt; echo side wrote early.txt; sleep 600 & wait"]
+      outputs:
+      - url: s3://osmo/sil/{{workflow_id}}/side/
+    - name: peer
+      image: ubuntu:24.04
+      command: [bash, -c]
+      args: ["echo host:side = {{host:side}}; getent hosts {{host:side}}; sleep 600"]

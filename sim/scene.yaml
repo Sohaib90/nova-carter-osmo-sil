@@ -1,0 +1,39 @@
+# The warehouse world, shared by the simulator (builds it) and the SIL runner (judges against it).
+# Units: metres, radians. World frame: x along the aisles, z up.
+physics_dt: 0.0166667          # 60 Hz PhysX step
+max_sim_time_s: 400            # sim watchdog
+max_wall_time_s: 2400
+
+robot:
+  usd: /Isaac/Robots/NVIDIA/NovaCarter/nova_carter.usd
+  chassis: chassis_link                     # articulation root
+  wheel_joints: [joint_wheel_left, joint_wheel_right]
+  wheel_radius: 0.14
+  spawn_z: 0.15                             # root = wheel-axle height; wheels must not start inside the floor
+  # Footprint rectangle in base_link (= chassis_link) frame: x forward, y left.
+  footprint: {x_min: -0.59, x_max: 0.15, y_min: -0.25, y_max: 0.25}
+  lidar:                                    # 2D scan from PhysX scene-query raycasts
+    offset: [0.10, 0.0, 0.35]               # in base_link
+    angle_min_deg: -135
+    angle_max_deg: 135
+    angle_step_deg: 1.5
+    range_min: 0.05
+    range_max: 12.0
+    rate_hz: 10
+
+robots:                                     # one robot per scenario, in separate aisles -> run concurrently
+  carter_route: {start: [0.0, 0.0, 0.0]}      # x, y, yaw
+  carter_stop:  {start: [0.0, -4.5, 0.0]}
+
+# Static obstacles = colliders (what the lidar sees and what clearance is measured against).
+# center [x, y, z], size [sx, sy, sz]
+obstacles:
+  rack_row_north: {center: [5.0,  2.0, 1.2], size: [8.0, 1.0, 2.4], kind: rack}
+  rack_row_mid:   {center: [5.0, -2.25, 1.2], size: [8.0, 1.0, 2.4], kind: rack}
+  rack_row_south: {center: [5.0, -6.75, 1.2], size: [8.0, 1.0, 2.4], kind: rack}
+  pallet_1:       {center: [6.5, -4.5, 0.6], size: [1.2, 1.0, 1.2], kind: pallet}
+
+cameras:
+  overhead: {eye: [5.5, -12.5, 12.5], target: [5.5, -0.8, 0.0], focal_length: 15.0, period_s: 1.0}
+  chase:    {follow: carter_stop, back: 3.2, height: 1.9, ahead: 2.5, focal_length: 16.0, period_s: 0.5}
+  resolution: [640, 360]

@@ -1,0 +1,15 @@
+# carter_nav tuning. This is the file the team changes most often.
+carter_nav:
+  ros__parameters:
+    robots: [carter_route, carter_stop]   # one controller per robot namespace
+    control_rate_hz: 20.0
+    max_linear_vel: 0.6        # m/s   cruise speed
+    max_angular_vel: 1.0       # rad/s
+    accel_limit: 0.5           # m/s^2
+    decel_limit: 0.5           # m/s^2 braking the controller commands
+    lookahead: 0.8             # m     pure pursuit
+    goal_tolerance: 0.15       # m
+    stop_distance: 0.9         # m     lidar range that triggers a safety stop
+    safety_half_angle_deg: 30.0
+    footprint_half_width: 0.25
+    resume_margin: 0.15        # m     hysteresis after a safety stop

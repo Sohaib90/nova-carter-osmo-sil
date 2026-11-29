@@ -1,0 +1,5 @@
+dev/out/
+__pycache__/
+*.pyc
+sil-out/
+.pytest_cache/

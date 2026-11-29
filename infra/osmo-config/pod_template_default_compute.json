@@ -1,0 +1,30 @@
+{
+  "spec": {
+    "containers": [
+      {
+        "name": "{{USER_CONTAINER_NAME}}",
+        "env": [
+          {"name": "OSMO_LOGIN_DEV", "value": "true"}
+        ],
+        "volumeMounts": [
+          {"name": "isaac-kit-cache", "mountPath": "/isaac-sim/kit/cache"},
+          {"name": "isaac-ov-cache", "mountPath": "/isaac-sim/.cache"}
+        ]
+      },
+      {
+        "name": "osmo-ctrl",
+        "env": [
+          {"name": "OSMO_LOGIN_DEV", "value": "true"},
+          {"name": "AWS_ENDPOINT_URL_S3", "value": "http://localstack-s3.osmo:4566"},
+          {"name": "OSMO_S3_ADDRESSING_STYLE", "value": "path"},
+          {"name": "OSMO_SKIP_DATA_AUTH", "value": "1"}
+        ]
+      }
+    ],
+    "volumes": [
+      {"name": "isaac-kit-cache", "hostPath": {"path": "/var/cache/isaac/kit", "type": "DirectoryOrCreate"}},
+      {"name": "isaac-ov-cache", "hostPath": {"path": "/var/cache/isaac/ov", "type": "DirectoryOrCreate"}}
+    ],
+    "nodeSelector": {"node_group": "compute"}
+  }
+}

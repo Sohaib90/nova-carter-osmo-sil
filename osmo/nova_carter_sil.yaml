@@ -1,0 +1,97 @@
+# Nova Carter software-in-the-loop test on OSMO.
+#
+# One GROUP = four tasks that OSMO (via the KAI scheduler) starts together, on the same pool:
+#
+#   dds-discovery   Fast DDS discovery server: the rendezvous point that lets ROS 2 nodes in different
+#                   pods find each other (pods share no multicast).
+#   isaac-sim       Isaac Sim 6.2 + PhysX: warehouse, 2x Nova Carter, ROS 2 bridge, cameras. (GPU)
+#   robot-stack     the software under test: carter_nav with robot_stack/config/nav_params.yaml
+#   sil-runner      the judge. lead: true -> its exit code IS the workflow result. Writes metrics.json,
+#                   junit.xml and the camera frames to {{output}}, which OSMO uploads to S3.
+#
+# Submit through ci/osmo_gate.sh (CI does exactly that). `files: localpath` paths are relative to this file:
+# the code under test is injected from the checkout, so no image rebuild is needed per commit.
+default-values:                  # top level, outside workflow:
+  git_sha: local                 # CI passes --set-string git_sha=<sha> run_label=<pr-N>
+  run_label: manual
+
+workflow:
+  name: nova-carter-sil
+  timeout:
+    exec_timeout: 45m              # cold pod: Kit boot + S3 asset fetch + first shader compile
+
+  resources:
+    sim:   {cpu: 6, gpu: 1, memory: 12Gi, storage: 40Gi}
+    small: {cpu: 1, memory: 1Gi,  storage: 2Gi}      # >= 1Gi: the osmo-ctrl sidecar requests 1Gi
+
+  groups:
+  - name: sil
+    tasks:
+    - name: dds-discovery
+      image: ros:jazzy-ros-base
+      resource: small
+      command: [bash, -c]
+      args: ["source /opt/ros/jazzy/setup.bash && exec fastdds discovery --server-id 0 -p 11811"]
+
+    - name: isaac-sim
+      image: nvcr.io/nvidia/isaac-sim:6.2.0
+      resource: sim
+      environment: &ros_env
+        ROS_DOMAIN_ID: "42"
+        RMW_IMPLEMENTATION: rmw_fastrtps_cpp
+        FASTDDS_BUILTIN_TRANSPORTS: UDPv4
+        ACCEPT_EULA: "Y"
+        PRIVACY_CONSENT: "Y"
+        OMNI_KIT_ACCEPT_EULA: "YES"
+        NVIDIA_DRIVER_CAPABILITIES: all
+      command: [bash, -c]
+      args:
+      - |
+        source /sil/ci/ros_discovery.sh {{host:dds-discovery}}
+        exec /isaac-sim/python.sh /sil/sim/carter_sil_sim.py --scene /sil/sim/scene.yaml --out /tmp/sim_out
+      files:
+      - {localpath: ../ci/ros_discovery.sh,   path: /sil/ci/ros_discovery.sh}
+      - {localpath: ../sim/carter_sil_sim.py, path: /sil/sim/carter_sil_sim.py}
+      - {localpath: ../sim/scene.yaml,        path: /sil/sim/scene.yaml}
+
+    - name: robot-stack
+      image: ros:jazzy-ros-base
+      resource: small
+      environment: *ros_env
+      command: [bash, -c]
+      args:
+      - |
+        source /opt/ros/jazzy/setup.bash
+        source /sil/ci/ros_discovery.sh {{host:dds-discovery}}
+        exec python3 /sil/robot_stack/carter_nav/node.py --ros-args \
+          --params-file /sil/robot_stack/config/nav_params.yaml -p use_sim_time:=true
+      files:
+      - {localpath: ../ci/ros_discovery.sh,                path: /sil/ci/ros_discovery.sh}
+      - {localpath: ../robot_stack/carter_nav/core.py,     path: /sil/robot_stack/carter_nav/core.py}
+      - {localpath: ../robot_stack/carter_nav/node.py,     path: /sil/robot_stack/carter_nav/node.py}
+      - {localpath: ../robot_stack/config/nav_params.yaml, path: /sil/robot_stack/config/nav_params.yaml}
+
+    - name: sil-runner
+      lead: true
+      image: ros:jazzy-ros-base
+      resource: small
+      environment: *ros_env
+      command: [bash, -c]
+      args:
+      - |
+        source /opt/ros/jazzy/setup.bash
+        source /sil/ci/ros_discovery.sh {{host:dds-discovery}}
+        mkdir -p {{output}}
+        cp /sil/robot_stack/config/nav_params.yaml {{output}}/nav_params_under_test.yaml
+        echo '{"git_sha": "{{git_sha}}", "run_label": "{{run_label}}", "workflow_id": "{{workflow_id}}"}' > {{output}}/run_info.json
+        exec python3 /sil/tests/sil/sil_runner.py --scenarios /sil/tests/sil/scenarios.yaml \
+          --scene /sil/sim/scene.yaml --params nav_params.yaml@{{git_sha}} --out {{output}}
+      files:
+      - {localpath: ../ci/ros_discovery.sh,                path: /sil/ci/ros_discovery.sh}
+      - {localpath: ../tests/sil/sil_runner.py,            path: /sil/tests/sil/sil_runner.py}
+      - {localpath: ../tests/sil/geometry.py,              path: /sil/tests/sil/geometry.py}
+      - {localpath: ../tests/sil/scenarios.yaml,           path: /sil/tests/sil/scenarios.yaml}
+      - {localpath: ../sim/scene.yaml,                     path: /sil/sim/scene.yaml}
+      - {localpath: ../robot_stack/config/nav_params.yaml, path: /sil/robot_stack/config/nav_params.yaml}
+      outputs:
+      - url: s3://osmo/sil/{{workflow_id}}/
