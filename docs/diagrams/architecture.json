@@ -1,0 +1,298 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Nova Carter SIL on OSMO: what runs where",
+    "output": "architecture.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1120,
+      610
+    ]
+  },
+  "components": [
+    {
+      "id": "github",
+      "type": "external",
+      "label": "GitHub",
+      "sublabel": "PR \u00b7 Actions \u00b7 protection",
+      "pos": [
+        40,
+        60
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "gh-runner",
+      "type": "backend",
+      "label": "Self-hosted runner",
+      "sublabel": "label osmo-gpu",
+      "pos": [
+        290,
+        60
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "gate",
+      "type": "backend",
+      "label": "ci/osmo_gate.sh",
+      "sublabel": "osmo CLI 6.3.1",
+      "pos": [
+        540,
+        60
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "osmo",
+      "type": "cloud",
+      "label": "OSMO service",
+      "sublabel": "quick-start 6.3.1",
+      "pos": [
+        800,
+        215
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "tag": "workflow API"
+    },
+    {
+      "id": "kai",
+      "type": "backend",
+      "label": "KAI scheduler",
+      "sublabel": "gang scheduling",
+      "pos": [
+        800,
+        335
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "s3",
+      "type": "database",
+      "label": "LocalStack S3",
+      "sublabel": "s3://osmo/sil",
+      "pos": [
+        540,
+        275
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "dds",
+      "type": "messagebus",
+      "label": "dds-discovery",
+      "sublabel": "Fast DDS :11811",
+      "pos": [
+        80,
+        470
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "isaac",
+      "type": "backend",
+      "label": "isaac-sim",
+      "sublabel": "Isaac Sim 6.2 \u00b7 GPU",
+      "pos": [
+        330,
+        470
+      ],
+      "size": [
+        170,
+        64
+      ],
+      "tag": "PhysX"
+    },
+    {
+      "id": "stack",
+      "type": "backend",
+      "label": "robot-stack",
+      "sublabel": "carter_nav (under test)",
+      "pos": [
+        580,
+        470
+      ],
+      "size": [
+        170,
+        64
+      ]
+    },
+    {
+      "id": "judge",
+      "type": "backend",
+      "label": "sil-runner",
+      "sublabel": "lead: exit code = verdict",
+      "pos": [
+        830,
+        470
+      ],
+      "size": [
+        170,
+        64
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "KIND cluster (nvkind) on the GPU workstation",
+      "wraps": [
+        "osmo",
+        "kai",
+        "s3",
+        "dds",
+        "isaac",
+        "stack",
+        "judge"
+      ],
+      "pad": 26
+    },
+    {
+      "kind": "security-group",
+      "label": "OSMO group sil: 4 pods on osmo-worker5",
+      "wraps": [
+        "dds",
+        "isaac",
+        "stack",
+        "judge"
+      ],
+      "pad": 14
+    }
+  ],
+  "connections": [
+    {
+      "id": "job",
+      "from": "github",
+      "to": "gh-runner",
+      "label": "job",
+      "variant": "emphasis"
+    },
+    {
+      "id": "run-gate",
+      "from": "gh-runner",
+      "to": "gate",
+      "label": "runs"
+    },
+    {
+      "id": "submit",
+      "from": "gate",
+      "to": "osmo",
+      "label": "submit \u00b7 poll",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "top"
+    },
+    {
+      "id": "schedule",
+      "from": "osmo",
+      "to": "kai",
+      "label": "pod group",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        885,
+        307
+      ]
+    },
+    {
+      "id": "bind",
+      "from": "kai",
+      "to": "judge",
+      "label": "bind all 4",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelAt": [
+        975,
+        437
+      ]
+    },
+    {
+      "id": "discover",
+      "from": "dds",
+      "to": "isaac",
+      "label": "discovery",
+      "variant": "dashed"
+    },
+    {
+      "id": "sensors",
+      "from": "isaac",
+      "to": "stack",
+      "label": "/odom /scan"
+    },
+    {
+      "id": "goals",
+      "from": "judge",
+      "to": "stack",
+      "label": "/goal_path"
+    },
+    {
+      "id": "outputs",
+      "from": "judge",
+      "to": "s3",
+      "label": "outputs",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "bottom"
+    },
+    {
+      "id": "download",
+      "from": "s3",
+      "to": "gate",
+      "label": "download",
+      "variant": "dashed",
+      "fromSide": "top",
+      "toSide": "bottom"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "CI layer",
+      "items": [
+        "GitHub Actions turns a PR event into jobs",
+        "The self-hosted runner can reach quick-start.osmo",
+        "The gate maps workflow status to exit 0/1/2"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "OSMO layer",
+      "items": [
+        "OSMO stores the spec and asks KAI for a gang",
+        "All four tasks start together or not at all",
+        "Lead output (metrics, frames) lands in S3"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Simulation layer",
+      "items": [
+        "Isaac Sim publishes /clock, /odom, /scan, frames",
+        "robot-stack drives /cmd_vel on sim time",
+        "sil-runner judges ground truth vs scene.yaml"
+      ]
+    }
+  ]
+}

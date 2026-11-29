@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "What triggers what: from git push to merge",
+    "output": "sequence.html",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "viewBox": [
+      1080,
+      620
+    ]
+  },
+  "participants": [
+    {
+      "id": "dev",
+      "type": "external",
+      "label": "Developer",
+      "sublabel": "git + gh"
+    },
+    {
+      "id": "github",
+      "type": "external",
+      "label": "GitHub",
+      "sublabel": "Actions + protection"
+    },
+    {
+      "id": "runner",
+      "type": "backend",
+      "label": "Runner",
+      "sublabel": "self-hosted \u00b7 gate"
+    },
+    {
+      "id": "osmo",
+      "type": "cloud",
+      "label": "OSMO",
+      "sublabel": "service + KAI"
+    },
+    {
+      "id": "pods",
+      "type": "backend",
+      "label": "SIL pods",
+      "sublabel": "sim \u00b7 stack \u00b7 judge"
+    }
+  ],
+  "segments": [
+    {
+      "from": 148,
+      "to": 212,
+      "label": "Trigger"
+    },
+    {
+      "from": 222,
+      "to": 338,
+      "label": "Run on OSMO"
+    },
+    {
+      "from": 348,
+      "to": 432,
+      "label": "Verdict"
+    },
+    {
+      "from": 442,
+      "to": 508,
+      "label": "Merge"
+    }
+  ],
+  "messages": [
+    {
+      "from": "dev",
+      "to": "github",
+      "y": 170,
+      "label": "push \u2192 pull_request",
+      "variant": "emphasis"
+    },
+    {
+      "from": "github",
+      "to": "runner",
+      "y": 198,
+      "label": "sil-gate job (after unit-tests \u2713)",
+      "variant": "emphasis"
+    },
+    {
+      "from": "runner",
+      "to": "osmo",
+      "y": 240,
+      "label": "workflow submit",
+      "variant": "emphasis"
+    },
+    {
+      "from": "osmo",
+      "to": "pods",
+      "y": 268,
+      "label": "KAI gang-starts all 4 pods",
+      "variant": "emphasis"
+    },
+    {
+      "from": "runner",
+      "to": "osmo",
+      "y": 296,
+      "label": "poll status every 10 s",
+      "variant": "dashed"
+    },
+    {
+      "from": "pods",
+      "to": "osmo",
+      "y": 324,
+      "label": "lead exits 0/1 \u00b7 outputs \u2192 S3",
+      "variant": "return"
+    },
+    {
+      "from": "osmo",
+      "to": "runner",
+      "y": 364,
+      "label": "COMPLETED / FAILED + outputs",
+      "variant": "return"
+    },
+    {
+      "from": "runner",
+      "to": "github",
+      "y": 392,
+      "label": "job exit 0/1/2 = check",
+      "variant": "emphasis"
+    },
+    {
+      "from": "github",
+      "to": "dev",
+      "y": 420,
+      "label": "PR comment \u00b7 Merge blocked/allowed",
+      "variant": "return"
+    },
+    {
+      "from": "dev",
+      "to": "github",
+      "y": 458,
+      "label": "squash-merge (both checks green)",
+      "variant": "emphasis"
+    },
+    {
+      "from": "github",
+      "to": "runner",
+      "y": 486,
+      "label": "push to main: post-merge run",
+      "variant": "dashed"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "github",
+      "from": 164,
+      "to": 206,
+      "type": "external"
+    },
+    {
+      "participant": "runner",
+      "from": 192,
+      "to": 400,
+      "type": "backend"
+    },
+    {
+      "participant": "osmo",
+      "from": 234,
+      "to": 372,
+      "type": "cloud"
+    },
+    {
+      "participant": "pods",
+      "from": 262,
+      "to": 332,
+      "type": "backend"
+    }
+  ]
+}
