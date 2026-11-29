@@ -33,6 +33,17 @@ def make_gif(out: str, cam: str = "chase", every: int = 1) -> str | None:
     return path
 
 
+def blank_frames(out: str, threshold: float = 5.0) -> tuple[int, int] | None:
+    """(blank, total) for archived frames; blank = mean luma below threshold (renderer produced nothing)."""
+    try:
+        from PIL import Image, ImageStat
+    except ImportError:
+        return None
+    frames = glob.glob(os.path.join(out, "**", "frames", "*.png"), recursive=True)
+    blank = sum(1 for f in frames if ImageStat.Stat(Image.open(f).convert("L")).mean[0] < threshold)
+    return blank, len(frames)
+
+
 def fmt(v, unit=""):
     return "–" if v is None else (f"{v:.2f}{unit}" if isinstance(v, float) else f"{v}{unit}")
 
@@ -78,6 +89,9 @@ def main() -> int:
         print(f"obstacle_stop: max speed {fmt(stop.get('max_speed_mps'), ' m/s')}, closest approach "
               f"{fmt(stop.get('min_clearance_m'), ' m')}, collision = {stop.get('collision')}, "
               f"first safety event {stop.get('safety_events', [None])[0] if stop.get('safety_events') else '–'}\n")
+    bf = blank_frames(a.out)
+    if bf:
+        print(f"Frames: {bf[1]} archived, {bf[0]} blank" + (" ⚠️ renderer produced empty frames" if bf[0] else "") + "\n")
     if a.gif:
         g = make_gif(a.out)
         if g:

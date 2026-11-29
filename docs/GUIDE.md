@@ -220,7 +220,9 @@ Pulled: Successfully pulled image "nvcr.io/nvidia/isaac-sim:6.2.0" in 3.067s ...
 > **Why not the local Isaac Sim build (`isaac-sim-docker:latest`, 6.2.0-rc.14)?**
 > - **OSMO validates every image against its registry at submit time.** An image that exists only in local
 >   Docker or KIND is rejected.
-> - **`:latest` gets `imagePullPolicy: Always`**, and there is no registry digest to fall back on.
+> - **OSMO sets `imagePullPolicy: Always` on every task image** (we saw it on `:6.2.0` too). The kubelet asks
+>   the registry on every pod start. For the pre-loaded NGC image that is a 3 s digest check. For a
+>   local-only image there is no registry to answer, so the pod fails with `ErrImagePull`.
 > - **That build has `/isaac-sim/kit` at mode 0770** (built under umask 0007). The pod needs
 >   `supplementalGroups: [1234]`, which only an admin pod template can set.
 >
@@ -456,10 +458,12 @@ setsid nohup ~/actions-runner/run.sh > ~/actions-runner/runner.log 2>&1 &
   only physics can say whether a tuning is safe.
 - **`sil-gate`** (`needs: unit-tests`, `runs-on: [self-hosted, osmo-gpu]`): `osmo login`, then
   `ci/osmo_gate.sh … --gpu-lock -- --set-string git_sha=<sha> run_label=<event>-<n>`, then
-  `ci/summarize.py` → job summary + PR comment, then upload the `sil-evidence` artifact (metrics, junit, 91–123
-  frames, chase GIF).
-- **`concurrency: ci-<pr-number>`** with `cancel-in-progress`: a new push cancels the stale run, which also
-  cancels its OSMO workflow through the gate's trap.
+  `ci/summarize.py` → job summary (including a blank-frame count: mean luma < 5) + PR comment, then upload the
+  `sil-evidence` artifact (metrics, junit, 91–123 frames, chase GIF). The comment step has
+  `continue-on-error: true`, because fork PRs get a read-only token and must not turn the check red.
+- **`concurrency: ci-<pr-number>`** with `cancel-in-progress`: a new push cancels the stale GitHub run. The
+  gate's `INT`/`TERM` trap then calls `osmo workflow cancel` for its workflow. Check with `osmo workflow list`,
+  and cancel by hand if a stale workflow is still `RUNNING` (it would hold the GPU).
 
 ### 6.2 Branch protection
 

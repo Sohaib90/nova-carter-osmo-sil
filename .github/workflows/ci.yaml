@@ -69,6 +69,7 @@ jobs:
 
       - name: Comment on the PR
         if: always() && github.event_name == 'pull_request'
+        continue-on-error: true    # fork PRs get a read-only token; a failed comment must not fail the check
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh pr comment ${{ github.event.pull_request.number }} --body-file summary.md
