@@ -9,7 +9,10 @@ carter_nav:
     decel_limit: 0.5           # m/s^2 braking the controller commands
     lookahead: 0.8             # m     pure pursuit
     goal_tolerance: 0.15       # m
-    stop_distance: 0.9         # m     lidar range that triggers a safety stop
+    stop_distance: 0.9         # m     minimum stop distance (at low speed)
+    stop_margin: 0.35          # m     stop at v^2/(2*decel_limit) + stop_margin  (speed-aware)
+    slowdown_distance: 2.5     # m     slow down when an obstacle is closer than this
+    approach_vel: 0.4          # m/s   speed when entering the stop zone
     safety_half_angle_deg: 30.0
     footprint_half_width: 0.25
     resume_margin: 0.15        # m     hysteresis after a safety stop

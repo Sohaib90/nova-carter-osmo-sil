@@ -6,6 +6,7 @@ Whether a tuning is safe for the real robot dynamics is what the SIL gate on OSM
 import math
 import os
 import sys
+from dataclasses import replace
 
 import pytest
 
@@ -14,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "sil"))
 
 from carter_nav.core import (  # noqa: E402
     NavParams, Pose2D, PurePursuit, compute_command, densify, front_min_range, ramp, safety_limit,
+    stop_distance_for,
 )
 from geometry import box_polygon, footprint_polygon, polygon_distance  # noqa: E402
 
@@ -57,7 +59,7 @@ def test_front_min_range_ignores_side_returns():
 
 def test_safety_stop_inside_stop_distance():
     assert safety_limit(0.5, P.stop_distance - 0.01, P) == 0.0
-    assert safety_limit(0.5, P.stop_distance + 1.0, P) == 0.5
+    assert safety_limit(0.5, P.slowdown_distance + 1.0, P) == 0.5     # beyond the slow-down zone
 
 
 def test_ramp_respects_accel_and_decel_limits():
@@ -95,3 +97,38 @@ def test_clearance_geometry():
     box = box_polygon((2.0, 0.0), (1.0, 1.0))        # front face at x=1.5
     assert polygon_distance(footprint_polygon(0, 0, 0, fp), box) == pytest.approx(1.3)
     assert polygon_distance(footprint_polygon(1.4, 0, 0, fp), box) == 0.0
+
+
+# ---- PERF-142: speed-aware stopping --------------------------------------------------------------
+def test_stop_distance_grows_with_speed():
+    assert stop_distance_for(0.0, P) == P.stop_distance
+    assert stop_distance_for(1.0, P) == pytest.approx(1.0 ** 2 / (2 * P.decel_limit) + P.stop_margin)
+    assert stop_distance_for(1.2, P) > stop_distance_for(1.0, P)
+
+
+def test_slowdown_zone_caps_speed_before_the_stop_zone():
+    fast = replace(P, max_linear_vel=1.0)
+    v = safety_limit(1.0, 2.0, fast, v_prev=1.0)
+    assert fast.approach_vel < v < 1.0
+    assert safety_limit(1.0, 5.0, fast, v_prev=1.0) == 1.0          # far away: no effect
+
+
+def _closed_loop_stop(params, obstacle_x=8.0, scan_period=0.1, dt=0.05):
+    """Kinematic closed loop with a 10 Hz scan (detection latency), like the real robot."""
+    pp = PurePursuit(densify([(0, 0), (20, 0)]))
+    x, v, t, last_scan, rng = 0.0, 0.0, 0.0, -1.0, None
+    for _ in range(1000):
+        if t - last_scan >= scan_period:
+            rng, last_scan = scan_with_obstacle_at(obstacle_x - x), t
+        cmd = compute_command(Pose2D(x, 0, 0), pp, rng[0], rng[1], rng[2], v, dt, params)
+        v = cmd.v
+        x += v * dt
+        t += dt
+    return x, v
+
+
+def test_braking_at_1mps_stops_before_obstacle():
+    """The PERF-142 regression, now pinned at unit level: at 1.0 m/s the robot still stops with margin."""
+    x, v = _closed_loop_stop(replace(P, max_linear_vel=1.0))
+    assert v == 0.0
+    assert 8.0 - x >= 0.5                                               # lidar-to-obstacle gap at rest
