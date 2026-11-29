@@ -24,6 +24,7 @@ from carter_nav.core import NavParams, Pose2D, PurePursuit, compute_command, den
 PARAM_NAMES = [
     "max_linear_vel", "max_angular_vel", "accel_limit", "decel_limit", "lookahead", "goal_tolerance",
     "stop_distance", "safety_half_angle_deg", "footprint_half_width", "resume_margin",
+    "stop_margin", "slowdown_distance", "approach_vel",
 ]
 
 

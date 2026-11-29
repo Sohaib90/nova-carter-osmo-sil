@@ -21,6 +21,9 @@ class NavParams:
     safety_half_angle_deg: float = 30.0   # front cone checked for obstacles
     footprint_half_width: float = 0.25    # m, used to ignore returns that cannot hit the robot
     resume_margin: float = 0.15      # m     hysteresis: once stopped, resume only beyond stop_distance + this
+    stop_margin: float = 0.35        # m     extra distance on top of the braking distance v^2/(2*decel)
+    slowdown_distance: float = 2.5   # m     start slowing down when an obstacle is closer than this
+    approach_vel: float = 0.4        # m/s   speed when entering the stop zone
 
     @classmethod
     def from_dict(cls, d: dict) -> "NavParams":
@@ -95,11 +98,24 @@ def front_min_range(ranges: list[float], angle_min: float, angle_inc: float, p: 
     return best
 
 
+def stop_distance_for(v: float, p: NavParams) -> float:
+    """Distance needed to stop from speed v with the controller's braking (decel_limit), plus a margin.
+
+    A fixed stop distance is only safe up to the speed it was tuned for: braking distance grows with v^2.
+    Never below the configured stop_distance.
+    """
+    return max(p.stop_distance, v * v / (2.0 * p.decel_limit) + p.stop_margin)
+
+
 def safety_limit(v_desired: float, min_range: float, p: NavParams, v_prev: float = 0.0) -> float:
     """Speed allowed by the safety layer given the closest obstacle ahead."""
-    threshold = p.stop_distance + (p.resume_margin if v_prev < 0.05 else 0.0)   # hysteresis when stopped
+    d_stop = stop_distance_for(v_prev, p)
+    threshold = d_stop + (p.resume_margin if v_prev < 0.05 else 0.0)            # hysteresis when stopped
     if min_range < threshold:
         return 0.0
+    if p.slowdown_distance > d_stop and min_range < p.slowdown_distance:          # slow-down zone
+        frac = (min_range - d_stop) / (p.slowdown_distance - d_stop)
+        v_desired = min(v_desired, p.approach_vel + (p.max_linear_vel - p.approach_vel) * frac)
     return v_desired
 
 
