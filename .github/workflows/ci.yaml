@@ -26,8 +26,8 @@ jobs:
   unit-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install pytest
@@ -41,7 +41,7 @@ jobs:
     env:
       OSMO_LOCAL_S3: "1"         # local quick-start: outputs live in LocalStack inside KIND
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Log in to OSMO
         run: osmo login http://quick-start.osmo --method=dev --username=testuser
@@ -61,7 +61,7 @@ jobs:
 
       - name: Upload evidence (metrics, junit, frames, gif)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sil-evidence
           path: sil-out
